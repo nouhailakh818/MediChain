@@ -1,0 +1,255 @@
+@startuml MediChain_Medical_History_Activity
+
+title MediChain - Consultation et vérification de l'historique médical
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+skinparam activity {
+    BackgroundColor #F0FDFA
+    BorderColor #0F766E
+    FontColor #134E4A
+    DiamondBackgroundColor #FEF3C7
+    DiamondBorderColor #D97706
+    DiamondFontColor #78350F
+    StartColor #0F766E
+    EndColor #0F766E
+}
+
+skinparam ArrowColor #475569
+
+|Utilisateur|
+
+start
+
+:Demander la consultation
+de l'historique médical;
+
+|Backend Express|
+
+:Vérifier le JWT;
+
+if (Session valide ?) then (Oui)
+
+    :Identifier le rôle;
+
+else (Non)
+
+    #FEE2E2:Retourner HTTP 401;
+
+    :Demander une reconnexion;
+
+    stop
+
+endif
+
+if (Rôle utilisateur ?) then (Médecin)
+
+    |Utilisateur|
+
+    :Sélectionner un patient;
+
+    |Backend Express|
+
+    :Vérifier les permissions
+    DoctorPatientAccess;
+
+    if (Accès autorisé ?) then (Oui)
+
+        :Récupérer le patient autorisé;
+
+    else (Non)
+
+        #FEE2E2:Accès refusé HTTP 403;
+
+        :Journaliser ACCESS_DENIED;
+
+        stop
+
+    endif
+
+else (Patient)
+
+    |Backend Express|
+
+    :Identifier le patient
+    à partir de sa session;
+
+    :Limiter l'accès à son propre dossier;
+
+endif
+
+|PostgreSQL|
+
+:Récupérer les consultations chiffrées;
+
+:Trier les consultations
+par date décroissante;
+
+if (Consultations disponibles ?) then (Oui)
+
+    :Retourner les consultations;
+
+else (Non)
+
+    |Backend Express|
+
+    :Journaliser la consultation;
+
+    |Utilisateur|
+
+    :Afficher Aucun historique disponible;
+
+    stop
+
+endif
+
+|Backend Express|
+
+:Initialiser la liste des résultats;
+
+while (Consultation restante ?) is (Oui)
+
+    :Sélectionner la prochaine visite;
+
+    if (Visite validée ?) then (Oui)
+
+        |Services cryptographiques|
+
+        :Reconstruire les données protégées;
+
+        #FEF3C7:Recalculer SHA-256;
+
+        :Obtenir currentHash;
+
+        |Blockchain Ethereum|
+
+        :Interroger le Smart Contract;
+
+        :getVisitHash(visitId);
+
+        if (Preuve disponible ?) then (Oui)
+
+            :Retourner originalHash;
+
+            |Services cryptographiques|
+
+            :Comparer currentHash et originalHash;
+
+            if (Empreintes identiques ?) then (Oui)
+
+                #FEF3C7:Effectuer le déchiffrement
+                AES-256-GCM;
+
+                if (Authentification réussie ?) then (Oui)
+
+                    #DCFCE7:Statut VERIFIED;
+
+                    :Autoriser les données déchiffrées;
+
+                else (Non)
+
+                    #FEE2E2:Bloquer les données;
+
+                    :Signaler un échec
+                    d'authentification AES-GCM;
+
+                    :Statut COMPROMISED;
+
+                    |Backend Express|
+
+                    :Journaliser AES_AUTH_FAILED;
+
+                    :Générer une alerte;
+
+                endif
+
+            else (Non)
+
+                |Backend Express|
+
+                #FEE2E2:Statut COMPROMISED;
+
+                :Interdire le déchiffrement;
+
+                :Masquer les informations médicales;
+
+                :Journaliser INTEGRITY_VIOLATION;
+
+                :Générer une alerte de sécurité;
+
+            endif
+
+        else (Non)
+
+            |Backend Express|
+
+            #FEF3C7:Statut UNAVAILABLE;
+
+            :Masquer les données médicales;
+
+            :Journaliser la vérification impossible;
+
+        endif
+
+    else (Non)
+
+        |Backend Express|
+
+        #FEF3C7:Conserver le statut
+        PENDING ou FAILED;
+
+        :Masquer le contenu médical;
+
+    endif
+
+    |Backend Express|
+
+    :Ajouter le résultat sécurisé
+    à la liste des visites;
+
+endwhile (Non)
+
+:Construire la réponse JSON;
+
+:Journaliser VIEW_HISTORY;
+
+:Retourner HTTP 200;
+
+|Utilisateur|
+
+:Afficher l'historique médical;
+
+:Afficher les statuts d'intégrité;
+
+if (Visualiser les détails ?) then (Oui)
+
+    :Sélectionner une consultation;
+
+    |Backend Express|
+
+    :Revérifier les droits et l'intégrité;
+
+    if (Visite vérifiée et autorisée ?) then (Oui)
+
+        |Utilisateur|
+
+        #DCFCE7:Afficher les informations médicales;
+
+    else (Non)
+
+        |Utilisateur|
+
+        #FEE2E2:Afficher le statut
+        sans contenu médical;
+
+    endif
+
+endif
+
+:Retourner au tableau de bord;
+
+stop
+
+@enduml

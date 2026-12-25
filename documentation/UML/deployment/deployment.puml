@@ -1,0 +1,308 @@
+@startuml MediChain_Deployment
+
+title MediChain - Diagramme de déploiement UML
+
+top to bottom direction
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam roundcorner 10
+skinparam componentStyle uml2
+skinparam ArrowColor #475569
+skinparam nodesep 45
+skinparam ranksep 55
+
+skinparam node {
+    BackgroundColor #F8FAFC
+    BorderColor #334155
+    FontColor #0F172A
+}
+
+skinparam artifact {
+    BackgroundColor #FFFFFF
+    BorderColor #64748B
+    FontColor #1E293B
+}
+
+skinparam component {
+    BackgroundColor #FFFFFF
+    BorderColor #0F766E
+    FontColor #134E4A
+}
+
+skinparam database {
+    BackgroundColor #F3E8FF
+    BorderColor #9333EA
+    FontColor #581C87
+}
+
+skinparam actor {
+    BorderColor #0F766E
+    FontColor #134E4A
+}
+
+actor "Médecin" as Doctor
+actor "Patient" as Patient
+
+node "Poste de développement\nWindows 11" as Host <<device>> {
+
+    node "Navigateur Web" as Browser <<executionEnvironment>> #EFF6FF {
+
+        artifact "Application React.js" as ReactApp {
+
+            component "Interface Médecin" as DoctorUI
+
+            component "Interface Patient" as PatientUI
+
+            component "React Router" as Router
+
+            component "Axios" as Axios
+
+            component "Tailwind CSS" as Tailwind
+
+        }
+    }
+
+    node "Serveur Frontend\nVite - Port 5173" as Vite <<executionEnvironment>> #DBEAFE {
+
+        artifact "index.html" as Index
+
+        artifact "Modules React et CSS" as FrontAssets
+
+    }
+
+    node "Serveur Backend\nNode.js 24 - Express.js\nPort 5000" as Backend <<executionEnvironment>> #F0FDFA {
+
+        artifact "server.js" as ServerJS
+
+        artifact "app.js" as AppJS
+
+        component "API REST" as API
+
+        package "Contrôle d'accès" #E0F2FE {
+
+            component "JWT Authentication" as JWT
+
+            component "RBAC et autorisations" as RBAC
+
+            component "Validation Zod" as Zod
+
+            component "Rate Limiting" as RateLimit
+
+        }
+
+        package "Services métier" #CCFBF1 {
+
+            component "AuthService" as AuthService
+
+            component "VisitService" as VisitService
+
+            component "PatientService" as PatientService
+
+            component "DoctorService" as DoctorService
+
+            component "AuditService" as AuditService
+
+        }
+
+        package "Services cryptographiques" #FEF3C7 {
+
+            component "Argon2id" as Argon
+
+            component "EncryptionService\nAES-256-GCM" as AES
+
+            component "HashService\nSHA-256" as SHA
+
+            component "IntegrityService" as Integrity
+
+        }
+
+        package "Accès aux données" #F3E8FF {
+
+            component "Prisma ORM 7" as Prisma
+
+            component "PostgreSQL Adapter" as PGAdapter
+
+        }
+
+        package "Communication Blockchain" #FFEDD5 {
+
+            component "BlockchainService" as BCService
+
+            component "Ethers.js 6" as Ethers
+
+            artifact "MedicalRecord ABI" as ABI
+
+        }
+
+        artifact "Configuration .env" as Config
+
+    }
+
+    node "Serveur PostgreSQL 17\nPort 5432" as PostgresServer <<executionEnvironment>> #FAF5FF {
+
+        database "medichain" as DB {
+
+            artifact "users" as UsersTable
+
+            artifact "doctors" as DoctorsTable
+
+            artifact "patients" as PatientsTable
+
+            artifact "visits" as VisitsTable
+
+            artifact "doctor_patient_access" as AccessTable
+
+            artifact "blockchain_transactions" as TransactionsTable
+
+            artifact "audit_logs" as AuditTable
+
+            artifact "refresh_tokens" as TokensTable
+
+        }
+    }
+
+    node "Nœud Ethereum local\nHardhat Network\nPort 8545" as Ethereum <<executionEnvironment>> #FFF7ED {
+
+        node "Ethereum Virtual Machine" as EVM {
+
+            artifact "MedicalRecord\nBytecode Solidity" as Contract
+
+            component "Contrôle des signataires" as Writers
+
+            component "Registre des empreintes" as Proofs
+
+            component "Événements Blockchain" as Events
+
+        }
+    }
+
+    node "Environnement de déploiement\nHardhat 3" as Hardhat <<executionEnvironment>> #F1F5F9 {
+
+        artifact "MedicalRecord.sol" as Solidity
+
+        component "Compilateur solc" as Compiler
+
+        component "Hardhat Ignition" as Ignition
+
+    }
+}
+
+Doctor --> DoctorUI
+
+Patient --> PatientUI
+
+Browser --> Vite : HTTP / 5173
+
+DoctorUI --> Router
+
+PatientUI --> Router
+
+Router --> Axios
+
+ReactApp ..> Tailwind
+
+Axios --> API : HTTP REST / JSON\nPort 5000
+
+ServerJS --> AppJS
+
+AppJS --> API
+
+API --> RateLimit
+
+API --> Zod
+
+API --> JWT
+
+JWT --> RBAC
+
+API --> AuthService
+
+RBAC --> VisitService
+
+RBAC --> PatientService
+
+RBAC --> DoctorService
+
+AuthService --> Argon
+
+AuthService --> Prisma
+
+VisitService --> AES
+
+VisitService --> SHA
+
+VisitService --> Integrity
+
+VisitService --> AuditService
+
+VisitService --> Prisma
+
+PatientService --> Prisma
+
+DoctorService --> Prisma
+
+AuditService --> Prisma
+
+RBAC --> Prisma
+
+Integrity --> SHA
+
+Integrity --> AES
+
+Integrity --> BCService
+
+VisitService --> BCService
+
+Prisma --> PGAdapter
+
+PGAdapter --> DB : PostgreSQL / TCP\nPort 5432
+
+BCService --> Ethers
+
+Ethers ..> ABI
+
+Ethers --> Ethereum : JSON-RPC / HTTP\nPort 8545
+
+EVM --> Contract : Exécution
+
+Contract --> Writers
+
+Contract --> Proofs
+
+Contract --> Events
+
+Solidity --> Compiler : Compilation
+
+Compiler --> Ignition : Bytecode et ABI
+
+Compiler ..> ABI : Export ABI
+
+Ignition --> Ethereum : Déploiement JSON-RPC
+
+AppJS ..> Config : Configuration
+
+note right of DB
+  Stockage Off-Chain
+  - Données médicales chiffrées
+  - Comptes utilisateurs
+  - Autorisations
+  - Références des transactions
+  - Journaux de sécurité
+end note
+
+note right of Ethereum
+  Stockage On-Chain
+  - Identifiant technique de visite
+  - Empreinte SHA-256
+  - Adresse du signataire
+  - Horodatage
+end note
+
+note right of Config
+  Variables d'environnement locales
+  Secrets exclus de GitHub
+end note
+
+@enduml
