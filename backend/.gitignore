@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Prisma generated client
+/src/generated/prisma/
+
+# Logs
+logs/
+*.log
+
+# Build
+dist/
+build/
+
+# Tests
+coverage/
+
+# IDE
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Private keys
+*.pem
+*.key

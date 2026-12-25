@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Frontend
+dist/
+build/
+.vite/
+
+# Backend
+logs/
+*.log
+backend/src/generated/prisma/
+
+# Blockchain
+blockchain/artifacts/
+blockchain/cache/
+blockchain/coverage/
+blockchain/types/
+blockchain/ignition/deployments/chain-31337/
+
+# Backups
+blockchain_backup/
+Hardhat_backup/
+
+# Security
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Database backups
+*.dump
+*.backup
+
+# Tests
+coverage/
+
+# IDE
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
