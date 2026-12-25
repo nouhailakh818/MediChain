@@ -1,0 +1,171 @@
+@startuml MediChain_Authentication
+
+title MediChain - Diagramme de séquence d'authentification
+
+autonumber
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam responseMessageBelowArrow true
+skinparam defaultFontName Arial
+
+skinparam sequence {
+    ArrowColor #334155
+    LifeLineBorderColor #64748B
+    LifeLineBackgroundColor #F8FAFC
+
+    ParticipantBackgroundColor #CCFBF1
+    ParticipantBorderColor #0F766E
+    ParticipantFontColor #134E4A
+
+    ActorBackgroundColor #DBEAFE
+    ActorBorderColor #1D4ED8
+
+    GroupBorderColor #64748B
+    GroupBackgroundColor #F8FAFC
+    GroupHeaderFontColor #0F172A
+}
+
+actor "Utilisateur\n(Médecin / Patient)" as User
+
+box "Frontend" #EFF6FF
+    boundary "Interface React" as Frontend
+end box
+
+box "Backend Node.js / Express" #F0FDFA
+    control "AuthController" as Controller
+    control "AuthService" as Auth
+end box
+
+box "Services de sécurité" #FEF3C7
+    control "PasswordService" as Password
+    control "TokenService" as Token
+    control "AuditService" as Audit
+end box
+
+box "Persistance" #F3E8FF
+    participant "Prisma ORM" as Prisma
+    database "PostgreSQL" as DB
+end box
+
+== Demande de connexion ==
+
+User -> Frontend : Accéder à la page de connexion
+Frontend --> User : Afficher le formulaire
+
+User -> Frontend : Saisir email et mot de passe
+
+Frontend -> Controller : POST /api/auth/login\n(email, password)
+
+Controller -> Controller : Contrôler la limite de requêtes
+
+alt Trop de tentatives
+
+    Controller --> Frontend : HTTP 429 - Too Many Requests
+    Frontend --> User : Réessayer ultérieurement
+
+else Requête autorisée
+
+    Controller -> Controller : Valider les données avec Zod
+
+    alt Données invalides
+
+        Controller --> Frontend : HTTP 400 - Bad Request
+        Frontend --> User : Afficher les erreurs de saisie
+
+    else Données valides
+
+        Controller -> Auth : login(email, password)
+
+        == Recherche de l'utilisateur ==
+
+        Auth -> Prisma : findUnique(email)
+        Prisma -> DB : SELECT utilisateur WHERE email = ?
+        DB --> Prisma : Compte ou résultat vide
+        Prisma --> Auth : Utilisateur ou null
+
+        == Vérification du mot de passe ==
+
+        Auth -> Password : verifyPassword(password, hash)
+
+        note right of Password
+            Argon2id
+            Utiliser un hash de référence
+            si le compte est introuvable.
+        end note
+
+        Password -> Password : Vérifier avec Argon2id
+        Password --> Auth : true / false
+
+        Auth -> Auth : Vérifier le compte et son état
+
+        alt Compte absent, inactif ou mot de passe incorrect
+
+            Auth -> Audit : logAction(LOGIN_FAILED)
+            Audit -> Prisma : createAuditLog()
+            Prisma -> DB : INSERT INTO audit_logs
+            DB --> Prisma : Confirmation
+            Prisma --> Audit : Journal enregistré
+            Audit --> Auth : Confirmation
+
+            Auth --> Controller : Authentification refusée
+            Controller --> Frontend : HTTP 401 - Unauthorized
+            Frontend --> User : Message d'erreur générique
+
+        else Authentification réussie
+
+            == Génération des jetons ==
+
+            Auth -> Token : generateAccessToken(userId, role)
+            Token --> Auth : Access Token JWT
+
+            Auth -> Token : generateRefreshToken()
+            Token --> Auth : Refresh Token
+
+            Auth -> Token : hashRefreshToken()
+            Token --> Auth : Empreinte du Refresh Token
+
+            == Enregistrement de la session ==
+
+            Auth -> Prisma : saveRefreshToken()
+            Prisma -> DB : INSERT INTO refresh_tokens
+            DB --> Prisma : Confirmation
+            Prisma --> Auth : Session enregistrée
+
+            == Journalisation ==
+
+            Auth -> Audit : logAction(LOGIN_SUCCESS)
+            Audit -> Prisma : createAuditLog()
+            Prisma -> DB : INSERT INTO audit_logs
+            DB --> Prisma : Confirmation
+            Prisma --> Audit : Journal enregistré
+            Audit --> Auth : Confirmation
+
+            == Réponse du serveur ==
+
+            Auth --> Controller : Profil public et jetons
+
+            Controller -> Controller : Configurer les cookies HttpOnly
+
+            Controller --> Frontend : HTTP 200 OK\nSet-Cookie + profil utilisateur
+
+            == Redirection selon le rôle ==
+
+            alt Rôle = DOCTOR
+
+                Frontend --> User : Afficher le dashboard médecin
+
+            else Rôle = PATIENT
+
+                Frontend --> User : Afficher le dashboard patient
+
+            end
+
+        end
+
+    end
+
+end
+
+@enduml

@@ -1,0 +1,257 @@
+@startuml MediChain_Add_Visit_Activity
+
+title MediChain - Activité d'ajout sécurisé d'une consultation
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+skinparam activity {
+    BackgroundColor #F0FDFA
+    BorderColor #0F766E
+    FontColor #134E4A
+    DiamondBackgroundColor #FEF3C7
+    DiamondBorderColor #D97706
+    DiamondFontColor #78350F
+    StartColor #0F766E
+    EndColor #0F766E
+}
+
+skinparam ArrowColor #475569
+
+|Médecin|
+
+start
+
+:Accéder au dashboard;
+
+:Rechercher un patient;
+
+:Sélectionner un patient;
+
+:Cliquer sur Ajouter une consultation;
+
+|Backend Express|
+
+:Vérifier le JWT;
+
+if (Session valide ?) then (Oui)
+
+    :Vérifier le rôle DOCTOR;
+
+else (Non)
+
+    #FEE2E2:Retourner HTTP 401;
+
+    :Demander une reconnexion;
+
+    stop
+
+endif
+
+:Contrôler les droits d'accès;
+
+if (Médecin autorisé ?) then (Oui)
+
+    :Afficher le formulaire;
+
+else (Non)
+
+    #FEE2E2:Refuser l'accès HTTP 403;
+
+    :Journaliser ACCESS_DENIED;
+
+    stop
+
+endif
+
+repeat
+
+    |Médecin|
+
+    :Saisir le motif;
+    :Saisir les symptômes;
+    :Saisir le diagnostic;
+    :Saisir le traitement;
+    :Ajouter les observations;
+
+    :Valider la consultation;
+
+    |Backend Express|
+
+    :Revérifier la session et les droits;
+
+    if (Accès toujours autorisé ?) then (Non)
+
+        #FEE2E2:Refuser l'enregistrement;
+
+        :Journaliser l'incident;
+
+        stop
+
+    endif
+
+    :Valider les données avec Zod;
+
+    if (Données invalides ?) then (Oui)
+
+        #FEE2E2:Afficher les erreurs de saisie;
+
+    endif
+
+repeat while (Données invalides ?) is (Oui)
+-> Non;
+
+:Générer un UUID de consultation;
+
+:Construire les données médicales JSON;
+
+|Services cryptographiques|
+
+:Générer un nonce unique;
+
+#FEF3C7:Chiffrer avec AES-256-GCM;
+
+if (Chiffrement réussi ?) then (Oui)
+
+    :Récupérer encryptedData,
+    nonce et authTag;
+
+else (Non)
+
+    #FEE2E2:Interrompre l'enregistrement;
+
+    :Journaliser l'erreur;
+
+    stop
+
+endif
+
+|PostgreSQL|
+
+:Enregistrer la consultation chiffrée;
+
+if (Enregistrement réussi ?) then (Oui)
+
+    #FEF3C7:Statut PENDING;
+
+else (Non)
+
+    #FEE2E2:Signaler l'échec de stockage;
+
+    stop
+
+endif
+
+|Services cryptographiques|
+
+:Sérialiser les données protégées;
+
+#FEF3C7:Calculer l'empreinte SHA-256;
+
+|Backend Express|
+
+:Préparer la transaction avec Ethers.js;
+
+:Vérifier le réseau et le contrat;
+
+:Signer la transaction;
+
+|Blockchain Ethereum|
+
+:Soumettre addVisit(visitId, dataHash);
+
+if (Soumission confirmée ?) then (Oui)
+
+    :Retourner le Transaction Hash;
+
+    |PostgreSQL|
+
+    :Enregistrer la transaction PENDING;
+
+    |Blockchain Ethereum|
+
+    :Exécuter le Smart Contract;
+
+    :Contrôler le signataire
+    et l'unicité de la consultation;
+
+    if (Reçu disponible ?) then (Oui)
+
+        if (Exécution réussie ?) then (Oui)
+
+            #DCFCE7:Empreinte enregistrée;
+
+            :Événement VisitAdded émis;
+
+            :Retourner le reçu de transaction;
+
+            |PostgreSQL|
+
+            :Enregistrer le numéro du bloc;
+
+            :Mettre la transaction à CONFIRMED;
+
+            #DCFCE7:Mettre la visite à VALIDATED;
+
+            |Backend Express|
+
+            :Journaliser CREATE_VISIT;
+
+            :Retourner HTTP 201;
+
+            |Médecin|
+
+            #DCFCE7:Afficher la confirmation;
+
+        else (Non)
+
+            |PostgreSQL|
+
+            #FEE2E2:Mettre la transaction
+            et la visite à FAILED;
+
+            |Backend Express|
+
+            :Journaliser l'échec;
+
+            |Médecin|
+
+            #FEE2E2:Afficher l'échec de validation;
+
+        endif
+
+    else (Non)
+
+        |Backend Express|
+
+        #FEF3C7:Conserver le statut PENDING;
+
+        :Planifier la vérification du reçu;
+
+        |Médecin|
+
+        :Afficher Validation en attente;
+
+    endif
+
+else (Non)
+
+    |Backend Express|
+
+    #FEF3C7:Conserver le statut PENDING;
+
+    :Vérifier la présence d'une preuve
+    avant toute nouvelle tentative;
+
+    :Journaliser l'indisponibilité;
+
+    |Médecin|
+
+    :Afficher Validation en attente;
+
+endif
+
+stop
+
+@enduml
