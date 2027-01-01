@@ -1,0 +1,310 @@
+@startuml MediChain_Medical_History
+
+title MediChain - Consultation de l'historique médical
+
+autonumber
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam defaultFontName Arial
+skinparam maxMessageSize 200
+skinparam ParticipantPadding 15
+skinparam BoxPadding 10
+
+skinparam sequence {
+    ArrowColor #334155
+    LifeLineBorderColor #64748B
+    LifeLineBackgroundColor #F8FAFC
+
+    ParticipantBackgroundColor #CCFBF1
+    ParticipantBorderColor #0F766E
+    ParticipantFontColor #134E4A
+
+    ActorBackgroundColor #DBEAFE
+    ActorBorderColor #1D4ED8
+
+    GroupBorderColor #64748B
+    GroupBackgroundColor #F8FAFC
+    GroupHeaderFontColor #0F172A
+}
+
+actor "Médecin" as Doctor
+actor "Patient" as Patient
+
+box "Frontend" #EFF6FF
+    boundary "Interface React" as UI
+end box
+
+box "Backend Node.js / Express" #F0FDFA
+    control "Auth & Access\nMiddleware" as Auth
+    control "VisitController" as Controller
+    control "VisitService" as Visit
+end box
+
+box "Services de sécurité" #FEF3C7
+    control "IntegrityService" as Integrity
+    control "HashService\nSHA-256" as Hash
+    control "EncryptionService\nAES-256-GCM" as Encryption
+    control "AuditService" as Audit
+end box
+
+box "Stockage Off-Chain" #F3E8FF
+    participant "Prisma ORM" as Prisma
+    database "PostgreSQL" as DB
+end box
+
+box "Blockchain" #DBEAFE
+    control "BlockchainService\nEthers.js" as Blockchain
+    participant "MedicalRecord.sol\nEthereum" as Contract
+end box
+
+== 1. Demande de consultation ==
+
+alt Utilisateur médecin
+
+    Doctor -> UI : Accéder au tableau de bord
+    Doctor -> UI : Sélectionner un patient
+    Doctor -> UI : Consulter l'historique
+
+    UI -> Auth : GET /api/doctors/patients/{id}/history
+
+else Utilisateur patient
+
+    Patient -> UI : Accéder au tableau de bord
+    Patient -> UI : Consulter mon historique
+
+    UI -> Auth : GET /api/patients/me/history
+
+end
+
+== 2. Authentification ==
+
+Auth -> Auth : Vérifier la signature du JWT
+Auth -> Auth : Vérifier la date d'expiration
+Auth -> Auth : Vérifier le rôle et la session
+
+break JWT invalide ou expiré
+
+    Auth -> Audit : logAction(AUTH_FAILED)
+
+    Auth --> UI : HTTP 401 Unauthorized
+
+    UI -> UI : Rediriger vers la connexion
+
+end
+
+== 3. Contrôle des autorisations ==
+
+alt Rôle DOCTOR et route médecin
+
+    Auth -> Prisma : checkDoctorAccess(doctorId, patientId)
+
+    Prisma -> DB : SELECT doctor_patient_access
+
+    DB --> Prisma : Autorisation enregistrée
+
+    Prisma --> Auth : Autorisé ou refusé
+
+    Auth -> Auth : Vérifier que le statut est APPROVED
+
+else Rôle PATIENT et route personnelle
+
+    Auth -> Prisma : findPatientByUserId(userId)
+
+    Prisma -> DB : SELECT patient WHERE userId = ?
+
+    DB --> Prisma : Profil patient
+
+    Prisma --> Auth : patientId
+
+    Auth -> Auth : Limiter l'accès à ce patient
+
+else Rôle incompatible avec la route
+
+    Auth -> Auth : Refuser l'accès
+
+end
+
+break Accès non autorisé ou profil absent
+
+    Auth -> Audit : logAction(ACCESS_DENIED)
+
+    Auth --> UI : HTTP 403 Forbidden
+
+    UI -> UI : Afficher Accès refusé
+
+end
+
+Auth -> Controller : Transmettre la requête autorisée
+
+== 4. Récupération de l'historique ==
+
+Controller -> Visit : getPatientHistory(patientId)
+
+Visit -> Prisma : findMany(patientId)
+
+Prisma -> DB : SELECT consultations et transactions\nORDER BY visitDate DESC
+
+DB --> Prisma : Consultations chiffrées
+
+Prisma --> Visit : Liste des consultations
+
+alt Aucune consultation disponible
+
+    Visit -> Audit : logAction(VIEW_EMPTY_HISTORY)
+
+    Visit --> Controller : Liste vide
+
+    Controller --> UI : HTTP 200 OK []
+
+    UI -> UI : Afficher Aucune consultation enregistrée
+
+else Consultations disponibles
+
+    == 5. Vérification des consultations ==
+
+    loop Pour chaque consultation
+
+        alt Visite en attente
+
+            Visit -> Visit : Statut PENDING
+            Visit -> Visit : Masquer le contenu médical
+
+        else Échec d'enregistrement
+
+            Visit -> Visit : Statut FAILED
+            Visit -> Visit : Masquer le contenu médical
+
+        else Visite validée
+
+            Visit -> Integrity : verifyVisitIntegrity(visit)
+
+            == 6. Recalcul de l'empreinte ==
+
+            Integrity -> Integrity : Sérialiser les données protégées
+
+            Integrity -> Hash : generateHash(serializedVisit)
+
+            Hash -> Hash : Calculer SHA-256
+
+            Hash --> Integrity : currentHash
+
+            == 7. Consultation de la Blockchain ==
+
+            Integrity -> Blockchain : getVisitHash(visitId)
+
+            Blockchain -> Contract : getVisitHash(visitId)
+
+            alt Preuve Blockchain disponible
+
+                Contract --> Blockchain : originalHash
+
+                Blockchain --> Integrity : originalHash
+
+                == 8. Comparaison des empreintes ==
+
+                Integrity -> Integrity : Comparer currentHash et originalHash
+
+                alt Empreintes identiques
+
+                    Integrity --> Visit : Empreinte conforme
+
+                    == 9. Déchiffrement des données ==
+
+                    Visit -> Encryption : decryptData(encryptedData, nonce, authTag)
+
+                    Encryption -> Encryption : Déchiffrer avec AES-256-GCM
+                    Encryption -> Encryption : Vérifier le tag d'authentification
+
+                    alt Déchiffrement réussi
+
+                        Encryption --> Visit : Données médicales authentifiées
+
+                        Visit -> Visit : Statut VERIFIED
+
+                        Visit -> Visit : Ajouter la visite à l'historique
+
+                    else Échec d'authentification AES-GCM
+
+                        Encryption --> Visit : Erreur d'authentification
+
+                        Visit -> Visit : Masquer les données médicales
+
+                        Visit -> Audit : logAction(DECRYPTION_FAILED)
+
+                        Visit -> Visit : Statut COMPROMISED
+
+                    end
+
+                else Empreintes différentes
+
+                    Integrity --> Visit : Intégrité compromise
+
+                    Visit -> Visit : Statut COMPROMISED
+
+                    Visit -> Visit : Masquer les données médicales
+
+                    Visit -> Audit : logAction(INTEGRITY_VIOLATION)
+
+                    note right of Audit
+                        Enregistrer la référence
+                        de la visite et l'incident
+                        sans données médicales.
+                    end note
+
+                end
+
+            else Blockchain indisponible ou preuve absente
+
+                Blockchain --> Integrity : Vérification impossible
+
+                Integrity --> Visit : Statut UNAVAILABLE
+
+                Visit -> Visit : Masquer le contenu médical
+
+                Visit -> Audit : logAction(VERIFICATION_UNAVAILABLE)
+
+            end
+
+        end
+
+    end
+
+    == 10. Construction de l'historique ==
+
+    Visit -> Visit : Regrouper les résultats et les statuts
+
+    == 11. Journalisation ==
+
+    Visit -> Audit : logAction(VIEW_HISTORY)
+
+    Audit -> Prisma : createAuditLog()
+
+    Prisma -> DB : INSERT INTO audit_logs
+
+    DB --> Prisma : Confirmation
+
+    Prisma --> Audit : Journal enregistré
+
+    Audit --> Visit : Confirmation
+
+    == 12. Retour de l'historique ==
+
+    Visit --> Controller : Historique médical sécurisé
+
+    Controller --> UI : HTTP 200 OK et historique
+
+    alt Utilisateur médecin
+
+        UI --> Doctor : Afficher l'historique du patient autorisé
+
+    else Utilisateur patient
+
+        UI --> Patient : Afficher son historique personnel
+
+    end
+
+end
+
+@enduml

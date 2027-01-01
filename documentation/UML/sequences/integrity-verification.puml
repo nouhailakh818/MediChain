@@ -1,0 +1,307 @@
+@startuml MediChain_Integrity_Verification
+
+title MediChain - Vérification d'intégrité et détection des altérations
+
+autonumber
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam defaultFontName Arial
+skinparam maxMessageSize 200
+skinparam ParticipantPadding 15
+skinparam BoxPadding 10
+
+skinparam sequence {
+    ArrowColor #334155
+    LifeLineBorderColor #64748B
+    LifeLineBackgroundColor #F8FAFC
+
+    ParticipantBackgroundColor #CCFBF1
+    ParticipantBorderColor #0F766E
+    ParticipantFontColor #134E4A
+
+    ActorBackgroundColor #DBEAFE
+    ActorBorderColor #1D4ED8
+
+    GroupBorderColor #64748B
+    GroupBackgroundColor #F8FAFC
+    GroupHeaderFontColor #0F172A
+}
+
+actor "Utilisateur\nMédecin / Patient" as User
+
+box "Frontend" #EFF6FF
+    boundary "Interface React" as UI
+end box
+
+box "Backend Node.js / Express" #F0FDFA
+    control "Auth & Access\nMiddleware" as Auth
+    control "VisitController" as Controller
+    control "IntegrityService" as Integrity
+end box
+
+box "Services cryptographiques" #FEF3C7
+    control "HashService\nSHA-256" as Hash
+    control "EncryptionService\nAES-256-GCM" as Encryption
+end box
+
+box "Stockage Off-Chain" #F3E8FF
+    participant "Prisma ORM" as Prisma
+    database "PostgreSQL" as DB
+end box
+
+box "Blockchain Ethereum" #DBEAFE
+    control "BlockchainService\nEthers.js" as Blockchain
+    participant "MedicalRecord.sol" as Contract
+end box
+
+box "Surveillance et traçabilité" #FFEDD5
+    control "AuditService" as Audit
+    control "AlertService" as Alert
+end box
+
+== 1. Demande de vérification ==
+
+User -> UI : Sélectionner une consultation
+
+User -> UI : Cliquer sur Vérifier l'intégrité
+
+UI -> Auth : GET /api/visits/{visitId}/verify
+
+== 2. Authentification et autorisation ==
+
+Auth -> Auth : Vérifier le JWT et son expiration
+
+break Session invalide
+
+    Auth -> Audit : logAction(AUTH_FAILED)
+
+    Auth --> UI : HTTP 401 Unauthorized
+
+    UI --> User : Reconnexion nécessaire
+
+end
+
+Auth -> Prisma : Vérifier les droits sur la visite
+
+Prisma -> DB : Rechercher la visite et les autorisations
+
+DB --> Prisma : Résultat
+
+Prisma --> Auth : Autorisé ou refusé
+
+break Accès non autorisé
+
+    Auth -> Audit : logAction(ACCESS_DENIED)
+
+    Auth --> UI : HTTP 403 Forbidden
+
+    UI --> User : Accès refusé
+
+end
+
+Auth -> Controller : Requête autorisée
+
+Controller -> Integrity : verifyVisitIntegrity(visitId, userId)
+
+== 3. Récupération de la consultation ==
+
+Integrity -> Prisma : findVisitById(visitId)
+
+Prisma -> DB : SELECT visite et preuve associée
+
+DB --> Prisma : Données de la consultation
+
+Prisma --> Integrity : Consultation chiffrée
+
+break Consultation introuvable
+
+    Integrity --> Controller : Visite absente
+
+    Controller --> UI : HTTP 404 Not Found
+
+    UI --> User : Consultation introuvable
+
+end
+
+break Consultation non validée
+
+    Integrity -> Audit : logAction(VALIDATION_PENDING_OR_FAILED)
+
+    Integrity --> Controller : PENDING ou FAILED
+
+    Controller --> UI : HTTP 200 et statut
+
+    UI --> User : Consultation non validée
+
+end
+
+== 4. Reconstitution des données protégées ==
+
+Integrity -> Integrity : Construire la représentation canonique
+
+note right of Integrity
+    visitId
+    doctorId
+    patientId
+    visitDate
+    encryptedData
+    nonce
+    authTag
+end note
+
+== 5. Calcul de l'empreinte actuelle ==
+
+Integrity -> Hash : generateHash(serializedVisit)
+
+Hash -> Hash : Calculer SHA-256
+
+Hash --> Integrity : currentHash
+
+== 6. Récupération de la preuve Blockchain ==
+
+Integrity -> Blockchain : getVisitHash(visitId)
+
+Blockchain -> Blockchain : Vérifier réseau et adresse du contrat
+
+Blockchain -> Contract : getVisitHash(visitId)
+
+alt Blockchain indisponible ou preuve absente
+
+    rect #FEF3C7
+
+        Blockchain --> Integrity : Vérification impossible
+
+        Integrity -> Audit : logAction(VERIFICATION_UNAVAILABLE)
+
+        Integrity --> Controller : Statut UNAVAILABLE
+
+        Controller --> UI : HTTP 200 et statut UNAVAILABLE
+
+        UI --> User : Vérification temporairement impossible
+
+        note right of UI
+            Contenu médical masqué.
+            Aucune conclusion sur une fraude.
+        end note
+
+    end
+
+else Preuve disponible
+
+    Contract --> Blockchain : originalHash
+
+    Blockchain --> Integrity : originalHash
+
+    == 7. Comparaison des empreintes ==
+
+    Integrity -> Integrity : Comparer currentHash et originalHash
+
+    alt Empreintes identiques
+
+        == 8. Vérification AES-256-GCM ==
+
+        Integrity -> Encryption : verifyAndDecrypt(encryptedData, nonce, authTag)
+
+        Encryption -> Encryption : Vérifier le tag d'authentification
+
+        alt Authentification réussie
+
+            rect #DCFCE7
+
+                Encryption --> Integrity : Contenu authentifié
+
+                Integrity -> Integrity : Statut VERIFIED
+
+                Integrity -> Audit : logAction(INTEGRITY_VERIFIED)
+
+                Audit -> Prisma : createAuditLog()
+
+                Prisma -> DB : INSERT INTO audit_logs
+
+                DB --> Prisma : Confirmation
+
+                Prisma --> Audit : Journal enregistré
+
+                Audit --> Integrity : Confirmation
+
+                Integrity --> Controller : Intégrité vérifiée
+
+                Controller --> UI : HTTP 200 et statut VERIFIED
+
+                UI --> User : Afficher Intégrité vérifiée
+
+            end
+
+        else Échec de validation du tag AES-GCM
+
+            rect #FEE2E2
+
+                Encryption --> Integrity : Authentication failed
+
+                Integrity -> Integrity : Bloquer le contenu médical
+
+                Integrity -> Audit : logAction(AES_AUTH_FAILED)
+
+                Integrity -> Alert : createSecurityAlert(visitId)
+
+                Alert --> Integrity : Référence incident
+
+                Integrity --> Controller : Statut COMPROMISED
+
+                Controller --> UI : HTTP 200 et statut COMPROMISED
+
+                UI --> User : Données non authentifiées
+
+            end
+
+        end
+
+    else Empreintes différentes
+
+        == 9. Détection d'une altération ==
+
+        rect #FEE2E2
+
+            Integrity -> Integrity : Statut COMPROMISED
+
+            Integrity -> Integrity : Bloquer le déchiffrement
+
+            Integrity -> Audit : logAction(INTEGRITY_VIOLATION)
+
+            Audit -> Prisma : createAuditLog()
+
+            Prisma -> DB : INSERT INTO audit_logs
+
+            DB --> Prisma : Confirmation
+
+            Prisma --> Audit : Incident enregistré
+
+            Audit --> Integrity : Confirmation
+
+            Integrity -> Alert : createSecurityAlert(visitId)
+
+            Alert -> Alert : Générer une référence d'incident
+
+            Alert --> Integrity : Référence incident
+
+            Integrity --> Controller : Intégrité compromise
+
+            Controller --> UI : HTTP 200 et statut COMPROMISED
+
+            UI --> User : Alerte de modification détectée
+
+            note right of UI
+                Consultation masquée.
+                Aucune donnée médicale
+                compromise n'est affichée.
+            end note
+
+        end
+
+    end
+
+end
+
+@enduml

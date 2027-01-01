@@ -1,0 +1,265 @@
+@startuml MediChain_Add_Visit
+
+title MediChain - Diagramme de séquence d'ajout d'une consultation médicale
+
+autonumber
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam defaultFontName Arial
+skinparam maxMessageSize 220
+skinparam ParticipantPadding 15
+skinparam BoxPadding 10
+
+skinparam sequence {
+    ArrowColor #334155
+    LifeLineBorderColor #64748B
+    LifeLineBackgroundColor #F8FAFC
+
+    ParticipantBackgroundColor #CCFBF1
+    ParticipantBorderColor #0F766E
+    ParticipantFontColor #134E4A
+
+    ActorBackgroundColor #DBEAFE
+    ActorBorderColor #1D4ED8
+
+    GroupBorderColor #64748B
+    GroupBackgroundColor #F8FAFC
+    GroupHeaderFontColor #0F172A
+}
+
+actor "Médecin" as Doctor
+
+box "Frontend" #EFF6FF
+    boundary "Interface React" as UI
+end box
+
+box "Backend Node.js / Express" #F0FDFA
+    control "Auth & Access\nMiddleware" as Auth
+    control "VisitController" as Controller
+    control "VisitService" as Visit
+end box
+
+box "Sécurité" #FEF3C7
+    control "EncryptionService\nAES-256-GCM" as Encryption
+    control "HashService\nSHA-256" as Hash
+    control "AuditService" as Audit
+end box
+
+box "Stockage Off-Chain" #F3E8FF
+    participant "Prisma ORM" as Prisma
+    database "PostgreSQL" as DB
+end box
+
+box "Blockchain" #DBEAFE
+    control "BlockchainService\nEthers.js" as Blockchain
+    participant "MedicalRecord.sol\nEthereum" as Contract
+end box
+
+== 1. Saisie de la consultation ==
+
+Doctor -> UI : Sélectionner un patient autorisé
+Doctor -> UI : Ajouter une consultation
+UI --> Doctor : Afficher le formulaire
+
+Doctor -> UI : Saisir les informations médicales
+Doctor -> UI : Cliquer sur Enregistrer
+
+UI -> Auth : POST /api/visits\nCookie JWT et données
+
+== 2. Authentification et contrôle d'accès ==
+
+Auth -> Auth : Vérifier signature et expiration du JWT
+
+break JWT invalide ou expiré
+    Auth -> Audit : Journaliser AUTH_FAILED
+    Auth --> UI : HTTP 401 Unauthorized
+    UI --> Doctor : Demander une reconnexion
+end
+
+Auth -> Auth : Vérifier le rôle DOCTOR
+
+break Rôle non autorisé
+    Auth -> Audit : Journaliser ACCESS_DENIED
+    Auth --> UI : HTTP 403 Forbidden
+    UI --> Doctor : Accès refusé
+end
+
+Auth -> Prisma : Vérifier doctorId et patientId
+Prisma -> DB : SELECT doctor_patient_access
+DB --> Prisma : Résultat
+Prisma --> Auth : Autorisation
+
+break Autorisation absente ou révoquée
+    Auth -> Audit : Journaliser ACCESS_DENIED
+    Auth --> UI : HTTP 403 Forbidden
+    UI --> Doctor : Accès au dossier refusé
+end
+
+Auth -> Controller : Transmettre la requête autorisée
+
+== 3. Validation des données ==
+
+Controller -> Controller : Valider les champs avec Zod
+
+break Données invalides
+    Controller --> UI : HTTP 400 Bad Request
+    UI --> Doctor : Corriger les champs
+end
+
+Controller -> Visit : createVisit(doctorId, patientId, data)
+
+Visit -> Visit : Générer UUID de la consultation
+
+== 4. Chiffrement des informations médicales ==
+
+Visit -> Encryption : encryptData(medicalData)
+
+Encryption -> Encryption : Générer un nonce unique
+Encryption -> Encryption : Chiffrer avec AES-256-GCM
+
+Encryption --> Visit : encryptedData, nonce, authTag
+
+note right of Encryption
+    Données médicales protégées
+    Motif, symptômes, diagnostic,
+    traitement et observations
+end note
+
+== 5. Stockage Off-Chain ==
+
+Visit -> Prisma : createVisit(status = PENDING)
+
+Prisma -> DB : INSERT INTO visits
+
+DB --> Prisma : Consultation enregistrée
+Prisma --> Visit : Visite persistée
+
+note over Prisma, DB
+    PostgreSQL conserve les données
+    médicales chiffrées et les métadonnées.
+end note
+
+== 6. Génération de l'empreinte numérique ==
+
+Visit -> Visit : Sérialiser les données de manière stable
+
+Visit -> Hash : generateHash(serializedVisit)
+
+Hash -> Hash : Calculer SHA-256
+
+Hash --> Visit : dataHash
+
+== 7. Enregistrement dans la Blockchain ==
+
+Visit -> Blockchain : registerVisit(visitId, dataHash)
+
+Blockchain -> Blockchain : Préparer et signer la transaction
+
+Blockchain -> Contract : addVisit(visitId, dataHash)
+
+note over Blockchain, Contract
+    Seuls l'identifiant aléatoire
+    et l'empreinte sont transmis.
+    Aucune donnée médicale en clair.
+end note
+
+alt Transaction soumise
+
+    Contract --> Blockchain : Transaction Hash
+
+    Blockchain --> Visit : transactionHash
+
+    Visit -> Prisma : saveTransaction(PENDING)
+    Prisma -> DB : INSERT INTO blockchain_transactions
+    DB --> Prisma : Confirmation
+    Prisma --> Visit : Transaction enregistrée
+
+    Blockchain -> Contract : Attendre la confirmation
+
+    Contract -> Contract : Vérifier le compte autorisé
+    Contract -> Contract : Vérifier l'unicité de visitId
+
+    alt Exécution réussie
+
+        Contract -> Contract : Enregistrer dataHash
+        Contract -> Contract : Émettre VisitAdded
+
+        Contract --> Blockchain : Reçu de transaction réussi
+
+        Blockchain --> Visit : receipt, blockNumber
+
+        == 8. Validation de la consultation ==
+
+        Visit -> Prisma : Confirmer la transaction et la visite
+
+        Prisma -> DB : BEGIN
+        Prisma -> DB : UPDATE transaction = CONFIRMED
+        Prisma -> DB : UPDATE visit = VALIDATED
+        Prisma -> DB : COMMIT
+
+        DB --> Prisma : Confirmation
+        Prisma --> Visit : Validation enregistrée
+
+        == 9. Journalisation ==
+
+        Visit -> Audit : logAction(CREATE_VISIT, SUCCESS)
+
+        Audit -> Prisma : createAuditLog()
+        Prisma -> DB : INSERT INTO audit_logs
+        DB --> Prisma : Confirmation
+        Prisma --> Audit : Journal enregistré
+        Audit --> Visit : Confirmation
+
+        == 10. Réponse au médecin ==
+
+        Visit --> Controller : Visite validée
+        Controller --> UI : HTTP 201 Created
+
+        UI --> Doctor : Consultation enregistrée avec succès
+
+    else Transaction rejetée à l'exécution
+
+        Contract --> Blockchain : Reçu en échec
+        Blockchain --> Visit : Transaction échouée
+
+        Visit -> Prisma : updateStatus(FAILED)
+        Prisma -> DB : UPDATE transaction et visite
+
+        Visit -> Audit : logAction(BLOCKCHAIN_FAILED)
+
+        Visit --> Controller : Validation échouée
+        Controller --> UI : HTTP 502 Bad Gateway
+        UI --> Doctor : Consultation non validée
+
+    else Confirmation indisponible
+
+        Blockchain --> Visit : Délai de confirmation dépassé
+
+        Visit -> Visit : Conserver le statut PENDING
+
+        Visit -> Audit : logAction(VALIDATION_PENDING)
+
+        Visit --> Controller : Confirmation en attente
+        Controller --> UI : HTTP 202 Accepted
+        UI --> Doctor : Validation en attente
+
+    end
+
+else Blockchain indisponible avant soumission
+
+    Blockchain --> Visit : Erreur de communication
+
+    Visit -> Visit : Planifier une nouvelle vérification
+
+    Visit -> Audit : logAction(BLOCKCHAIN_UNAVAILABLE)
+
+    Visit --> Controller : Visite en attente
+    Controller --> UI : HTTP 202 Accepted
+
+    UI --> Doctor : Visite sauvegardée en attente de validation
+
+end
+
+@enduml

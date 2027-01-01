@@ -1,0 +1,133 @@
+@startuml MediChain_Deployment_Simplified
+
+title MediChain - Architecture de déploiement locale
+
+top to bottom direction
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam roundcorner 12
+skinparam nodesep 50
+skinparam ranksep 60
+skinparam ArrowColor #334155
+
+skinparam node {
+    BorderColor #334155
+    FontColor #0F172A
+}
+
+skinparam artifact {
+    BackgroundColor #FFFFFF
+    BorderColor #64748B
+    FontColor #1E293B
+}
+
+skinparam database {
+    BackgroundColor #F3E8FF
+    BorderColor #9333EA
+}
+
+actor "Médecin" as Doctor
+actor "Patient" as Patient
+
+node "Poste de développement - Windows 11" as Host <<device>> {
+
+    node "Navigateur Web" as Browser
+    <<executionEnvironment>> #EFF6FF {
+
+        artifact "Application React.js\nTailwind CSS\nReact Router - Axios" as Frontend
+
+    }
+
+    node "Vite\nPort 5173" as Vite
+    <<executionEnvironment>> #DBEAFE {
+
+        artifact "Fichiers Frontend" as WebFiles
+
+    }
+
+    node "Node.js 24 - Express.js\nPort 5000" as Backend
+    <<executionEnvironment>> #CCFBF1 {
+
+        artifact "API REST" as API
+
+        artifact "Authentification et autorisation\nJWT - RBAC - Argon2id" as Auth
+
+        artifact "Services métier\nMédecins - Patients - Visites" as Business
+
+        artifact "Services de sécurité\nAES-256-GCM - SHA-256" as Security
+
+        artifact "Prisma ORM" as Prisma
+
+        artifact "Ethers.js" as Ethers
+
+    }
+
+    node "PostgreSQL 17\nPort 5432" as PostgreSQL
+    <<executionEnvironment>> #F3E8FF {
+
+        database "medichain\nStockage Off-Chain" as DB
+
+    }
+
+    node "Hardhat Network\nPort 8545" as Blockchain
+    <<executionEnvironment>> #FFEDD5 {
+
+        artifact "EVM" as EVM
+
+        artifact "Smart Contract\nMedicalRecord.sol" as Contract
+
+        artifact "Registre des empreintes\nStockage On-Chain" as Hashes
+
+    }
+
+    node "Hardhat Ignition" as Deployment
+    <<executionEnvironment>> #F1F5F9 {
+
+        artifact "Module de déploiement" as DeployScript
+
+    }
+}
+
+Doctor --> Frontend
+
+Patient --> Frontend
+
+Browser --> Vite : HTTP / 5173
+
+Frontend --> API : HTTP REST / JSON\nPort 5000
+
+API --> Auth
+
+Auth --> Business
+
+Business --> Security
+
+Business --> Prisma
+
+Business --> Ethers
+
+Prisma --> DB : PostgreSQL / TCP\nPort 5432
+
+Ethers --> EVM : JSON-RPC / HTTP\nPort 8545
+
+EVM --> Contract
+
+Contract --> Hashes
+
+DeployScript --> EVM : Déploiement
+
+note bottom of DB
+  Informations médicales chiffrées
+  Utilisateurs et permissions
+  Transactions et journaux
+end note
+
+note bottom of Contract
+  Identifiants techniques
+  Empreintes SHA-256
+  Horodatages
+end note
+
+@enduml

@@ -1,0 +1,218 @@
+@startuml MediChain_Global_Activity
+
+title MediChain - Diagramme d'activité global
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+skinparam activity {
+    BackgroundColor #F0FDFA
+    BorderColor #0F766E
+    FontColor #134E4A
+    DiamondBackgroundColor #FEF3C7
+    DiamondBorderColor #D97706
+    DiamondFontColor #78350F
+    StartColor #0F766E
+    EndColor #0F766E
+    BarColor #334155
+}
+
+skinparam ArrowColor #475569
+
+|Utilisateur|
+
+start
+
+:Accéder à MediChain;
+
+|Système|
+
+:Afficher la page de connexion;
+
+repeat
+
+    |Utilisateur|
+
+    :Saisir email et mot de passe;
+
+    |Système|
+
+    :Valider les données;
+    :Vérifier les identifiants;
+    :Vérifier l'état du compte;
+
+    if (Authentification valide ?) then (Oui)
+
+        #DCFCE7:Authentification réussie;
+
+    else (Non)
+
+        #FEE2E2:Afficher un message d'erreur;
+
+        :Journaliser la tentative échouée;
+
+        if (Limite de tentatives atteinte ?) then (Oui)
+
+            #FEF3C7:Bloquer temporairement les tentatives;
+
+            stop
+
+        endif
+
+    endif
+
+repeat while (Authentification échouée ?) is (Oui)
+-> Non;
+
+:Générer Access Token et Refresh Token;
+
+:Enregistrer la session;
+
+:Journaliser la connexion;
+
+:Identifier le rôle de l'utilisateur;
+
+if (Rôle utilisateur ?) then (Médecin)
+
+    |Médecin|
+
+    repeat
+
+        #DBEAFE:Afficher le dashboard médecin;
+
+        :Choisir une action;
+
+        if (Gérer un patient ?) then (Oui)
+
+            :Rechercher un patient;
+
+            :Sélectionner le patient;
+
+            |Système|
+
+            :Vérifier les autorisations;
+
+            if (Accès autorisé ?) then (Oui)
+
+                |Médecin|
+
+                if (Opération ?) then (Ajouter)
+
+                    :Remplir le formulaire;
+
+                    :Enregistrer la consultation;
+
+                    |Système|
+
+                    #DCFCE7:Exécuter le processus
+                    d'ajout sécurisé;
+
+                    :Afficher le résultat;
+
+                else (Consulter)
+
+                    |Système|
+
+                    :Récupérer l'historique médical;
+
+                    #FEF3C7:Vérifier l'intégrité
+                    des consultations;
+
+                    :Afficher les visites autorisées
+                    et leurs statuts;
+
+                endif
+
+            else (Non)
+
+                |Système|
+
+                #FEE2E2:Refuser l'accès;
+
+                :Journaliser l'incident;
+
+            endif
+
+        else (Non)
+
+            |Médecin|
+
+            :Revenir au menu;
+
+        endif
+
+        |Médecin|
+
+    repeat while (Continuer la session ?) is (Oui)
+    -> Non;
+
+    :Demander la déconnexion;
+
+else (Patient)
+
+    |Patient|
+
+    repeat
+
+        #CCFBF1:Afficher le dashboard patient;
+
+        :Consulter mon historique médical;
+
+        |Système|
+
+        :Identifier le patient connecté;
+
+        :Récupérer ses consultations;
+
+        #FEF3C7:Vérifier l'intégrité
+        des consultations;
+
+        :Afficher l'historique sécurisé;
+
+        |Patient|
+
+        if (Consulter une visite ?) then (Oui)
+
+            :Sélectionner une consultation;
+
+            |Système|
+
+            :Contrôler les droits et l'intégrité;
+
+            if (Consultation vérifiée ?) then (Oui)
+
+                #DCFCE7:Afficher les détails médicaux;
+
+            else (Non)
+
+                #FEE2E2:Masquer le contenu médical;
+
+                :Afficher le statut de vérification;
+
+            endif
+
+        endif
+
+        |Patient|
+
+    repeat while (Continuer la session ?) is (Oui)
+    -> Non;
+
+    :Demander la déconnexion;
+
+endif
+
+|Système|
+
+:Révoquer la session de renouvellement;
+
+:Supprimer les cookies d'authentification;
+
+:Journaliser la déconnexion;
+
+:Rediriger vers la page de connexion;
+
+stop
+
+@enduml

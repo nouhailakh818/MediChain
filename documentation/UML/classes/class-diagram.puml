@@ -1,0 +1,195 @@
+@startuml MediChain_Class_Diagram
+
+title MediChain - Diagramme de classes métier
+
+top to bottom direction
+
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+
+skinparam class {
+    BackgroundColor #F0FDFA
+    BorderColor #0F766E
+    ArrowColor #475569
+    FontColor #134E4A
+}
+
+skinparam enum {
+    BackgroundColor #FEF3C7
+    BorderColor #D97706
+}
+
+class User {
+    +id : UUID
+    -email : String
+    -passwordHash : String
+    +role : Role
+    +isActive : Boolean
+    +createdAt : DateTime
+    +updatedAt : DateTime
+    --
+    +login()
+    +logout()
+}
+
+class Doctor {
+    +id : UUID
+    +userId : UUID
+    +firstName : String
+    +lastName : String
+    +specialty : String
+    +licenseNumber : String
+    +phone : String
+    --
+    +searchPatient()
+    +addVisit()
+    +viewPatientHistory()
+}
+
+class Patient {
+    +id : UUID
+    +userId : UUID
+    +firstName : String
+    +lastName : String
+    +birthDate : Date
+    +phone : String
+    +gender : String
+    --
+    +viewMedicalHistory()
+    +viewVisitDetails()
+}
+
+class Visit #DBEAFE {
+    +id : UUID
+    +doctorId : UUID
+    +patientId : UUID
+    +visitDate : DateTime
+    -encryptedData : Text
+    -nonce : String
+    -authTag : String
+    +status : VisitStatus
+    +createdAt : DateTime
+    --
+    +verifyIntegrity() : IntegrityStatus
+    +getDetails()
+}
+
+class DoctorPatientAccess {
+    +id : UUID
+    +doctorId : UUID
+    +patientId : UUID
+    +status : AccessStatus
+    +grantedAt : DateTime [0..1]
+    +revokedAt : DateTime [0..1]
+    --
+    +isAuthorized() : Boolean
+    +revokeAccess()
+}
+
+class BlockchainTransaction #EDE9FE {
+    +id : UUID
+    +visitId : UUID
+    +transactionHash : String [0..1]
+    +contractAddress : String
+    +blockNumber : BigInt [0..1]
+    +chainId : Integer
+    +status : TransactionStatus
+    +createdAt : DateTime
+    +confirmedAt : DateTime [0..1]
+    --
+    +checkStatus()
+}
+
+class AuditLog #FFEDD5 {
+    +id : UUID
+    +userId : UUID [0..1]
+    +action : String
+    +resourceType : String
+    +resourceId : UUID [0..1]
+    +result : String
+    +createdAt : DateTime
+    --
+    +recordAction()
+}
+
+class RefreshToken {
+    +id : UUID
+    +userId : UUID
+    -tokenHash : String
+    +expiresAt : DateTime
+    +revoked : Boolean
+    +createdAt : DateTime
+    --
+    +isValid() : Boolean
+    +revoke()
+}
+
+enum Role {
+    DOCTOR
+    PATIENT
+}
+
+enum AccessStatus {
+    PENDING
+    APPROVED
+    REJECTED
+    REVOKED
+}
+
+enum VisitStatus {
+    PENDING
+    VALIDATED
+    FAILED
+}
+
+enum TransactionStatus {
+    PENDING
+    CONFIRMED
+    FAILED
+}
+
+enum IntegrityStatus {
+    VERIFIED
+    COMPROMISED
+    UNAVAILABLE
+    PENDING
+}
+
+User "1" -- "0..1" Doctor : profil
+User "1" -- "0..1" Patient : profil
+
+User "1" -- "0..*" RefreshToken : possède
+User "0..1" -- "0..*" AuditLog : effectue
+
+Doctor "1" -- "0..*" Visit : réalise
+Patient "1" -- "0..*" Visit : reçoit
+
+Doctor "1" -- "0..*" DoctorPatientAccess
+Patient "1" -- "0..*" DoctorPatientAccess
+
+Visit "1" -- "0..*" BlockchainTransaction : génère
+
+User ..> Role
+Visit ..> VisitStatus
+Visit ..> IntegrityStatus
+DoctorPatientAccess ..> AccessStatus
+BlockchainTransaction ..> TransactionStatus
+
+note top of User
+  Un seul profil par compte.
+  Le profil correspond au rôle.
+end note
+
+note bottom of Visit
+  Les données médicales sont
+  chiffrées avec AES-256-GCM.
+end note
+
+note bottom of BlockchainTransaction
+  La transaction référence la preuve
+  enregistrée sur Ethereum.
+end note
+
+@enduml
