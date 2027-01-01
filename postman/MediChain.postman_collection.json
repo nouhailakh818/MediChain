@@ -1,0 +1,431 @@
+{
+  "info": {
+    "name": "MediChain | MedicalRecord local",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Exécuter dans l’ordre avec BLOCKCHAIN_TEST_API_KEY en variable locale d’environnement. SHA-256 de DEMO-A et DEMO-B. Une preuve par passage."
+  },
+  "variable": [
+    {
+      "key": "mcVisitId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 • Réseau local",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:5000/api/medical-record/status"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('mcVisitId', pm.variables.replaceIn('{{$guid}}'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('01 • Réseau local', function () {",
+              "pm.response.to.have.status(200);",
+              "const j=pm.response.json(), d=j.data;",
+              "pm.expect(j.success).to.equal(true);",
+              "pm.expect(d.connected).to.equal(true); pm.expect(d.chainId).to.equal(\"31337\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 • Sans clé",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://127.0.0.1:5000/api/medical-record/exists/{{mcVisitId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('02 • Sans clé', function () {",
+              "pm.response.to.have.status(401);",
+              "const j=pm.response.json(), d=j.data;",
+              "pm.expect(j.success).to.equal(false);",
+              "",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 • Clé incorrecte",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Test-Key",
+            "value": "incorrect"
+          }
+        ],
+        "url": "http://127.0.0.1:5000/api/medical-record/exists/{{mcVisitId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('03 • Clé incorrecte', function () {",
+              "pm.response.to.have.status(401);",
+              "const j=pm.response.json(), d=j.data;",
+              "pm.expect(j.success).to.equal(false);",
+              "",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 • Absence initiale",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Test-Key",
+            "value": "{{BLOCKCHAIN_TEST_API_KEY}}"
+          }
+        ],
+        "url": "http://127.0.0.1:5000/api/medical-record/exists/{{mcVisitId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('04 • Absence initiale', function () {",
+              "pm.response.to.have.status(200);",
+              "const j=pm.response.json(), d=j.data;",
+              "pm.expect(j.success).to.equal(true);",
+              "pm.expect(d.exists).to.equal(false);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 • Preuve absente",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Test-Key",
+            "value": "{{BLOCKCHAIN_TEST_API_KEY}}"
+          }
+        ],
+        "url": "http://127.0.0.1:5000/api/medical-record/proofs/{{mcVisitId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('05 • Preuve absente', function () {",
+              "pm.response.to.have.status(404);",
+              "const j=pm.response.json(), d=j.data;",
+              "pm.expect(j.success).to.equal(false);",
+              "",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 • Empreinte invalide",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Test-Key",
+            "value": "{{BLOCKCHAIN_TEST_API_KEY}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:5000/api/medical-record/proofs",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"visitId\": \"{{mcVisitId}}\",\n  \"dataHash\": \"0x1234\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('06 • Empreinte invalide', function () {",
+              "pm.response.to.have.status(400);",
+              "const j=pm.response.json(), d=j.data;",
+              "pm.expect(j.success).to.equal(false);",
+              "",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 • Enregistrement",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Test-Key",
+            "value": "{{BLOCKCHAIN_TEST_API_KEY}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:5000/api/medical-record/proofs",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"visitId\": \"{{mcVisitId}}\",\n  \"dataHash\": \"0x36b0f5f4854366ada2a4293f5b91efb5d1f09f324afc0fd4c8ddde0b6b7d8bcc\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('07 • Enregistrement', function () {",
+              "pm.response.to.have.status(201);",
+              "const j=pm.response.json(), d=j.data;",
+              "pm.expect(j.success).to.equal(true);",
+              "pm.expect(d.dataHash).to.equal('0x36b0f5f4854366ada2a4293f5b91efb5d1f09f324afc0fd4c8ddde0b6b7d8bcc'); pm.expect(d.transactionHash).to.match(/^0x[0-9a-f]{64}$/i);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 • Présence après écriture",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Test-Key",
+            "value": "{{BLOCKCHAIN_TEST_API_KEY}}"
+          }
+        ],
+        "url": "http://127.0.0.1:5000/api/medical-record/exists/{{mcVisitId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('08 • Présence après écriture', function () {",
+              "pm.response.to.have.status(200);",
+              "const j=pm.response.json(), d=j.data;",
+              "pm.expect(j.success).to.equal(true);",
+              "pm.expect(d.exists).to.equal(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 • Lecture de la preuve",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Test-Key",
+            "value": "{{BLOCKCHAIN_TEST_API_KEY}}"
+          }
+        ],
+        "url": "http://127.0.0.1:5000/api/medical-record/proofs/{{mcVisitId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('09 • Lecture de la preuve', function () {",
+              "pm.response.to.have.status(200);",
+              "const j=pm.response.json(), d=j.data;",
+              "pm.expect(j.success).to.equal(true);",
+              "pm.expect(d.dataHash).to.equal('0x36b0f5f4854366ada2a4293f5b91efb5d1f09f324afc0fd4c8ddde0b6b7d8bcc'); pm.expect(d.writer).to.match(/^0x[0-9a-f]{40}$/i);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 • Empreinte originale",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Test-Key",
+            "value": "{{BLOCKCHAIN_TEST_API_KEY}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:5000/api/medical-record/verify",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"visitId\": \"{{mcVisitId}}\",\n  \"dataHash\": \"0x36b0f5f4854366ada2a4293f5b91efb5d1f09f324afc0fd4c8ddde0b6b7d8bcc\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('10 • Empreinte originale', function () {",
+              "pm.response.to.have.status(200);",
+              "const j=pm.response.json(), d=j.data;",
+              "pm.expect(j.success).to.equal(true);",
+              "pm.expect(d.isValid).to.equal(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 • Empreinte modifiée",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Test-Key",
+            "value": "{{BLOCKCHAIN_TEST_API_KEY}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:5000/api/medical-record/verify",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"visitId\": \"{{mcVisitId}}\",\n  \"dataHash\": \"0x27c022594b9f11860c957db82b4826930640ca17fbb04381692abc7d96804937\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('11 • Empreinte modifiée', function () {",
+              "pm.response.to.have.status(200);",
+              "const j=pm.response.json(), d=j.data;",
+              "pm.expect(j.success).to.equal(true);",
+              "pm.expect(d.isValid).to.equal(false);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 • Remplacement refusé",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Test-Key",
+            "value": "{{BLOCKCHAIN_TEST_API_KEY}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:5000/api/medical-record/proofs",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"visitId\": \"{{mcVisitId}}\",\n  \"dataHash\": \"0x27c022594b9f11860c957db82b4826930640ca17fbb04381692abc7d96804937\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('12 • Remplacement refusé', function () {",
+              "pm.response.to.have.status(409);",
+              "const j=pm.response.json(), d=j.data;",
+              "pm.expect(j.success).to.equal(false);",
+              "",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 • Original conservé",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Test-Key",
+            "value": "{{BLOCKCHAIN_TEST_API_KEY}}"
+          }
+        ],
+        "url": "http://127.0.0.1:5000/api/medical-record/hash/{{mcVisitId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('13 • Original conservé', function () {",
+              "pm.response.to.have.status(200);",
+              "const j=pm.response.json(), d=j.data;",
+              "pm.expect(j.success).to.equal(true);",
+              "pm.expect(d.dataHash).to.equal('0x36b0f5f4854366ada2a4293f5b91efb5d1f09f324afc0fd4c8ddde0b6b7d8bcc');",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

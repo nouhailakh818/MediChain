@@ -5,7 +5,7 @@ import helmet from 'helmet'
 import morgan from 'morgan'
 import cookieParser from 'cookie-parser'
 import blockchainRoutes from './routes/blockchain.routes.js'
-
+import medicalRecordRoutes from './routes/medicalRecord.routes.js'
 const app = express()
 
 // Sécurité HTTP
@@ -46,4 +46,6 @@ app.get('/api/health', (req, res) => {
   })
 })
 app.use('/api/blockchain', blockchainRoutes)
+
+app.use('/api/medical-record', medicalRecordRoutes)
 export default app
