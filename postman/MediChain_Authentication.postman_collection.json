@@ -1,0 +1,808 @@
+{
+  "info": {
+    "_postman_id": "ea2038f1-7efa-46f7-998f-fe616dad48f0",
+    "name": "MediChain | Authentication",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "28817452",
+    "_collection_link": "https://go.postman.co/collection/28817452-ea2038f1-7efa-46f7-998f-fe616dad48f0?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "01 - Login Doctor",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200 - Connexion réussie\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const response = pm.response.json();",
+              "",
+              "pm.test(\"Authentification réussie\", function () {",
+              "    pm.expect(response.success).to.eql(true);",
+              "});",
+              "",
+              "pm.test(\"Utilisateur médecin\", function () {",
+              "    pm.expect(response.data.user.role).to.eql(\"DOCTOR\");",
+              "});",
+              "",
+              "pm.test(\"Email correct\", function () {",
+              "    pm.expect(response.data.user.email).to.eql(",
+              "        pm.environment.get(\"DOCTOR_EMAIL\")",
+              "    );",
+              "});",
+              "",
+              "pm.test(\"Mot de passe non exposé\", function () {",
+              "    pm.expect(response.data.user)",
+              "        .to.not.have.property(\"passwordHash\");",
+              "});",
+              "",
+              "pm.test(\"JWT absents du corps JSON\", function () {",
+              "    pm.expect(response.data)",
+              "        .to.not.have.property(\"accessToken\");",
+              "",
+              "    pm.expect(response.data)",
+              "        .to.not.have.property(\"refreshToken\");",
+              "});",
+              "",
+              "pm.test(\"Cookie Access Token HttpOnly\", function () {",
+              "    const cookies = pm.response.headers.all()",
+              "        .filter(h => h.key.toLowerCase() === \"set-cookie\");",
+              "",
+              "    pm.expect(cookies.some(h =>",
+              "        h.value.startsWith(\"accessToken=\") &&",
+              "        /HttpOnly/i.test(h.value)",
+              "    )).to.eql(true);",
+              "});",
+              "",
+              "pm.test(\"Cookie Refresh Token HttpOnly\", function () {",
+              "    const cookies = pm.response.headers.all()",
+              "        .filter(h => h.key.toLowerCase() === \"set-cookie\");",
+              "",
+              "    pm.expect(cookies.some(h =>",
+              "        h.value.startsWith(\"refreshToken=\") &&",
+              "        /HttpOnly/i.test(h.value)",
+              "    )).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{FRONTEND_URL}}"
+          },
+          {
+            "key": "X-CSRF-Protection",
+            "value": "1"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"email\": \"{{DOCTOR_EMAIL}}\",\r\n  \"password\": \"{{TEST_PASSWORD}}\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/api/auth/login",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "02 - Get Doctor Profile",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200 - Accès autorisé\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const response = pm.response.json();",
+              "",
+              "pm.test(\"Profil récupéré avec succès\", function () {",
+              "    pm.expect(response.success).to.eql(true);",
+              "});",
+              "",
+              "pm.test(\"Rôle médecin confirmé\", function () {",
+              "    pm.expect(response.data.user.role).to.eql(\"DOCTOR\");",
+              "});",
+              "",
+              "pm.test(\"Email du médecin correct\", function () {",
+              "    pm.expect(response.data.user.email).to.eql(",
+              "        pm.environment.get(\"DOCTOR_EMAIL\")",
+              "    );",
+              "});",
+              "",
+              "pm.test(\"Profil médecin présent\", function () {",
+              "    pm.expect(response.data.user.doctor)",
+              "        .to.be.an(\"object\");",
+              "});",
+              "",
+              "pm.test(\"Prénom du médecin correct\", function () {",
+              "    pm.expect(response.data.user.doctor.firstName)",
+              "        .to.eql(\"Karim\");",
+              "});",
+              "",
+              "pm.test(\"Aucun mot de passe exposé\", function () {",
+              "    pm.expect(response.data.user)",
+              "        .to.not.have.property(\"passwordHash\");",
+              "});",
+              "",
+              "pm.test(\"Profil patient absent\", function () {",
+              "    pm.expect(response.data.user.patient)",
+              "        .to.eql(null);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/api/auth/me",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "me"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "04 - Profile After Refresh",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200 - Accès autorisé\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const response = pm.response.json();",
+              "",
+              "pm.test(\"Profil récupéré avec succès\", function () {",
+              "    pm.expect(response.success).to.eql(true);",
+              "});",
+              "",
+              "pm.test(\"Rôle médecin confirmé\", function () {",
+              "    pm.expect(response.data.user.role).to.eql(\"DOCTOR\");",
+              "});",
+              "",
+              "pm.test(\"Email du médecin correct\", function () {",
+              "    pm.expect(response.data.user.email).to.eql(",
+              "        pm.environment.get(\"DOCTOR_EMAIL\")",
+              "    );",
+              "});",
+              "",
+              "pm.test(\"Profil médecin présent\", function () {",
+              "    pm.expect(response.data.user.doctor)",
+              "        .to.be.an(\"object\");",
+              "});",
+              "",
+              "pm.test(\"Prénom du médecin correct\", function () {",
+              "    pm.expect(response.data.user.doctor.firstName)",
+              "        .to.eql(\"Karim\");",
+              "});",
+              "",
+              "pm.test(\"Aucun mot de passe exposé\", function () {",
+              "    pm.expect(response.data.user)",
+              "        .to.not.have.property(\"passwordHash\");",
+              "});",
+              "",
+              "pm.test(\"Profil patient absent\", function () {",
+              "    pm.expect(response.data.user.patient)",
+              "        .to.eql(null);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{BASE_URL}}/api/auth/me",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "me"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "03 - Refresh Token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200 - Renouvellement réussi\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const response = pm.response.json();",
+              "",
+              "pm.test(\"Session renouvelée\", function () {",
+              "    pm.expect(response.success).to.eql(true);",
+              "});",
+              "",
+              "pm.test(\"Message de confirmation\", function () {",
+              "    pm.expect(response.message)",
+              "        .to.eql(\"Session renouvelée avec succès\");",
+              "});",
+              "",
+              "pm.test(\"Identité du médecin conservée\", function () {",
+              "    pm.expect(response.data.user.email).to.eql(",
+              "        pm.environment.get(\"DOCTOR_EMAIL\")",
+              "    );",
+              "});",
+              "",
+              "pm.test(\"Rôle médecin conservé\", function () {",
+              "    pm.expect(response.data.user.role)",
+              "        .to.eql(\"DOCTOR\");",
+              "});",
+              "",
+              "const cookies = pm.response.headers.all()",
+              "    .filter(h => h.key.toLowerCase() === \"set-cookie\");",
+              "",
+              "pm.test(\"Access Token envoyé avec HttpOnly\", function () {",
+              "    pm.expect(cookies.some(h =>",
+              "        h.value.startsWith(\"accessToken=\") &&",
+              "        /HttpOnly/i.test(h.value)",
+              "    )).to.eql(true);",
+              "});",
+              "",
+              "pm.test(\"Refresh Token envoyé avec HttpOnly\", function () {",
+              "    pm.expect(cookies.some(h =>",
+              "        h.value.startsWith(\"refreshToken=\") &&",
+              "        /HttpOnly/i.test(h.value)",
+              "    )).to.eql(true);",
+              "});",
+              "",
+              "pm.test(\"Aucun JWT dans le corps JSON\", function () {",
+              "    pm.expect(response.data)",
+              "        .to.not.have.property(\"accessToken\");",
+              "",
+              "    pm.expect(response.data)",
+              "        .to.not.have.property(\"refreshToken\");",
+              "});",
+              "",
+              "pm.test(\"Protection contre la mise en cache\", function () {",
+              "    pm.expect(",
+              "        pm.response.headers.get(\"Cache-Control\")",
+              "    ).to.include(\"no-store\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{FRONTEND_URL}}"
+          },
+          {
+            "key": "X-CSRF-Protection",
+            "value": "1"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/api/auth/refresh",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "refresh"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "05 - Logout",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": ""
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "06 - Unauthorized Profile",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": ""
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "07 - Login Patient",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": ""
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "08 - Get Patient Profile",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": ""
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "09 - Logout All",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": ""
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "10 - Invalid Password",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401 - Connexion refusée\", function () {",
+              "    pm.response.to.have.status(401);",
+              "});",
+              "",
+              "const response = pm.response.json();",
+              "",
+              "pm.test(\"Authentification échouée\", function () {",
+              "    pm.expect(response.success).to.eql(false);",
+              "});",
+              "",
+              "pm.test(\"Message générique de sécurité\", function () {",
+              "    pm.expect(response.message)",
+              "        .to.eql(\"Identifiants invalides\");",
+              "});",
+              "",
+              "pm.test(\"Aucune donnée utilisateur retournée\", function () {",
+              "    pm.expect(response).to.not.have.property(\"data\");",
+              "});",
+              "",
+              "pm.test(\"Aucun Access Token retourné\", function () {",
+              "    pm.expect(response).to.not.have.property(\"accessToken\");",
+              "});",
+              "",
+              "pm.test(\"Aucun Refresh Token retourné\", function () {",
+              "    pm.expect(response).to.not.have.property(\"refreshToken\");",
+              "});",
+              "",
+              "pm.test(\"Aucun cookie d'authentification délivré\", function () {",
+              "    const cookies = pm.response.headers.all()",
+              "        .filter(h => h.key.toLowerCase() === \"set-cookie\");",
+              "",
+              "    const authCookies = cookies.filter(h =>",
+              "        h.value.startsWith(\"accessToken=\") ||",
+              "        h.value.startsWith(\"refreshToken=\")",
+              "    );",
+              "",
+              "    pm.expect(authCookies.length).to.eql(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{FRONTEND_URL}}"
+          },
+          {
+            "key": "X-CSRF-Protection",
+            "value": "1"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"email\": \"{{DOCTOR_EMAIL}}\",\r\n  \"password\": \"WrongPassword123!\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/api/auth/login",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "11 - Invalid Email",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401 - Connexion refusée\", function () {",
+              "    pm.response.to.have.status(401);",
+              "});",
+              "",
+              "const response = pm.response.json();",
+              "",
+              "pm.test(\"Authentification échouée\", function () {",
+              "    pm.expect(response.success).to.eql(false);",
+              "});",
+              "",
+              "pm.test(\"Message générique de sécurité\", function () {",
+              "    pm.expect(response.message)",
+              "        .to.eql(\"Identifiants invalides\");",
+              "});",
+              "",
+              "pm.test(\"Aucune donnée utilisateur retournée\", function () {",
+              "    pm.expect(response).to.not.have.property(\"data\");",
+              "});",
+              "",
+              "pm.test(\"Aucun Access Token retourné\", function () {",
+              "    pm.expect(response).to.not.have.property(\"accessToken\");",
+              "});",
+              "",
+              "pm.test(\"Aucun Refresh Token retourné\", function () {",
+              "    pm.expect(response).to.not.have.property(\"refreshToken\");",
+              "});",
+              "",
+              "pm.test(\"Aucun cookie d'authentification délivré\", function () {",
+              "    const cookies = pm.response.headers.all()",
+              "        .filter(h => h.key.toLowerCase() === \"set-cookie\");",
+              "",
+              "    const authCookies = cookies.filter(h =>",
+              "        h.value.startsWith(\"accessToken=\") ||",
+              "        h.value.startsWith(\"refreshToken=\")",
+              "    );",
+              "",
+              "    pm.expect(authCookies.length).to.eql(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{FRONTEND_URL}}"
+          },
+          {
+            "key": "X-CSRF-Protection",
+            "value": "1"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"email\": \"{{DOCTOR_EMAIL}}\",\r\n  \"password\": \"WrongPassword123!\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/api/auth/login",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "New R12 - Missing CSRF Headerequest",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403 - Requête interdite\", function () {",
+              "    pm.response.to.have.status(403);",
+              "});",
+              "",
+              "const response = pm.response.json();",
+              "",
+              "pm.test(\"Requête refusée\", function () {",
+              "    pm.expect(response.success).to.eql(false);",
+              "});",
+              "",
+              "pm.test(\"Protection CSRF active\", function () {",
+              "    pm.expect(response.message)",
+              "        .to.eql(\"Vérification CSRF échouée\");",
+              "});",
+              "",
+              "pm.test(\"Aucune donnée utilisateur exposée\", function () {",
+              "    pm.expect(response).to.not.have.property(\"data\");",
+              "});",
+              "",
+              "pm.test(\"Aucun cookie délivré\", function () {",
+              "    const cookies = pm.response.headers.all()",
+              "        .filter(h => h.key.toLowerCase() === \"set-cookie\");",
+              "",
+              "    pm.expect(cookies.length).to.eql(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{FRONTEND_URL}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"email\": \"{{DOCTOR_EMAIL}}\",\r\n  \"password\": \"{{TEST_PASSWORD}}\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/api/auth/login",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "13 - Invalid Origin",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403 - Origine interdite\", function () {",
+              "    pm.response.to.have.status(403);",
+              "});",
+              "",
+              "const response = pm.response.json();",
+              "",
+              "pm.test(\"Requête refusée\", function () {",
+              "    pm.expect(response.success).to.eql(false);",
+              "});",
+              "",
+              "pm.test(\"Contrôle de l'origine actif\", function () {",
+              "    pm.expect(response.message)",
+              "        .to.eql(\"Origine de la requête non autorisée\");",
+              "});",
+              "",
+              "pm.test(\"Aucune donnée utilisateur exposée\", function () {",
+              "    pm.expect(response).to.not.have.property(\"data\");",
+              "});",
+              "",
+              "pm.test(\"Aucun cookie délivré\", function () {",
+              "    const cookies = pm.response.headers.all()",
+              "        .filter(h => h.key.toLowerCase() === \"set-cookie\");",
+              "",
+              "    pm.expect(cookies.length).to.eql(0);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "https://example.invalid"
+          },
+          {
+            "key": "X-CSRF-Protection",
+            "value": "1"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"email\": \"{{DOCTOR_EMAIL}}\",\r\n  \"password\": \"{{TEST_PASSWORD}}\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/api/auth/login",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "14 - Rate Limiting",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Réponse HTTP attendue\", function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([401, 429]);",
+              "});",
+              "",
+              "const response = pm.response.json();",
+              "",
+              "pm.test(\"Authentification refusée\", function () {",
+              "    pm.expect(response.success).to.eql(false);",
+              "});",
+              "",
+              "if (pm.response.code === 429) {",
+              "",
+              "    pm.test(\"Rate Limiting actif\", function () {",
+              "        pm.expect(response.message)",
+              "            .to.include(\"Trop de tentatives\");",
+              "    });",
+              "",
+              "    pm.test(\"Header Retry-After présent\", function () {",
+              "        pm.expect(pm.response.headers.has(\"Retry-After\"))",
+              "            .to.eql(true);",
+              "    });",
+              "",
+              "    pm.test(\"Aucune donnée utilisateur exposée\", function () {",
+              "        pm.expect(response).to.not.have.property(\"data\");",
+              "    });",
+              "}",
+              "",
+              "if (pm.info.iteration === 5) {",
+              "    pm.test(\"Sixième tentative bloquée\", function () {",
+              "        pm.response.to.have.status(429);",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Origin",
+            "value": "{{FRONTEND_URL}}"
+          },
+          {
+            "key": "X-CSRF-Protection",
+            "value": "1"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"email\": \"inconnu@medichain.test\",\r\n  \"password\": \"WrongPassword123!\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/api/auth/login",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}
