@@ -13,7 +13,9 @@
     "test:auth": "node --test tests/services/auth.service.test.js",
     "test:auth-middleware": "node --test tests/middlewares/auth.middleware.test.js",
     "test:role-middleware": "node --test tests/middlewares/role.middleware.test.js",
-    "test:security-middleware": "node --test tests/middlewares/security.middleware.test.js"
+    "test:security-middleware": "node --test tests/middlewares/security.middleware.test.js",
+    "test:crypto": "node --test tests/crypto/visit.test.js tests/crypto/tampering.test.js",
+    "test:crypto:blockchain": "node scripts/test-encryption-blockchain.js"
   },
   "keywords": [],
   "type": "module",
